@@ -55,12 +55,17 @@ ${input.constraints.mobility ? `이동성: ${input.constraints.mobility}` : ''}
 4. 우선순위에 따른 일정 재배치 제안
 5. 빈 시간 활용 방안 제시
 
-YOU MUST respond with ONLY valid JSON.
-No markdown code blocks (no \`\`\`json).
-No preamble or explanation.
-Just pure JSON.
+CRITICAL: Your response MUST be ONLY valid JSON. Nothing else.
+- NO markdown code blocks (no \`\`\`json)
+- NO explanatory text before or after the JSON
+- NO comments in the JSON
+- Start your response with { and end with }
+- Ensure all JSON is complete and valid
+- severity MUST be one of: "high", "medium", "low" (NOT "critical" or other values)
+- priority MUST be one of: "high", "medium", "low"
+- Only include fields shown in the example below
 
-JSON 형식:
+Response format (pure JSON only):
 {
   "analysis": {
     "conflicts": [

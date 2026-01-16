@@ -9,24 +9,25 @@ import { checkAIRateLimit } from '../utils/rateLimit';
 import { AIServiceError } from '@/lib/utils/errors';
 import { z } from 'zod';
 
+// AI가 추가 필드를 반환할 수 있으므로 유연하게 설정
 const conflictSchema = z.object({
-  itineraryIds: z.array(z.string()),
+  itineraryIds: z.array(z.string()).optional().default([]),
   issue: z.string(),
-  severity: z.enum(['high', 'medium', 'low']),
-});
+  severity: z.enum(['high', 'medium', 'low']).optional().default('medium'),
+}).passthrough(); // 추가 필드 허용
 
 const inefficiencySchema = z.object({
-  date: z.string(),
+  date: z.string().optional().default(''),
   issue: z.string(),
-  impact: z.string(),
-});
+  impact: z.string().optional().default(''),
+}).passthrough();
 
 const suggestionSchema = z.object({
-  priority: z.enum(['high', 'medium', 'low']),
+  priority: z.enum(['high', 'medium', 'low']).optional().default('medium'),
   type: z.string(),
   reason: z.string(),
-  expectedImprovement: z.string(),
-});
+  expectedImprovement: z.string().optional().default(''),
+}).passthrough();
 
 const optimizedScheduleSchema = z.object({
   itineraryId: z.string(),
@@ -34,29 +35,29 @@ const optimizedScheduleSchema = z.object({
   suggestedStartTime: z.string(),
   suggestedEndTime: z.string(),
   reason: z.string(),
-});
+}).passthrough();
 
 const newSuggestionSchema = z.object({
   date: z.string(),
   startTime: z.string(),
   endTime: z.string(),
   activity: z.string(),
-  location: z.string(),
-  reason: z.string(),
-  estimatedCost: z.number(),
-  priority: z.enum(['high', 'medium', 'low']),
-});
+  location: z.string().optional().default(''),
+  reason: z.string().optional().default(''),
+  estimatedCost: z.number().optional().default(0),
+  priority: z.enum(['high', 'medium', 'low']).optional().default('medium'),
+}).passthrough();
 
 const optimizationResponseSchema = z.object({
   analysis: z.object({
-    conflicts: z.array(conflictSchema),
-    inefficiencies: z.array(inefficiencySchema),
-    suggestions: z.array(suggestionSchema),
-  }),
-  optimizedSchedule: z.array(optimizedScheduleSchema),
-  newSuggestions: z.array(newSuggestionSchema),
-  summary: z.string(),
-});
+    conflicts: z.array(conflictSchema).optional().default([]),
+    inefficiencies: z.array(inefficiencySchema).optional().default([]),
+    suggestions: z.array(suggestionSchema).optional().default([]),
+  }).passthrough(),
+  optimizedSchedule: z.array(optimizedScheduleSchema).optional().default([]),
+  newSuggestions: z.array(newSuggestionSchema).optional().default([]),
+  summary: z.string().optional().default('일정 최적화 분석이 완료되었습니다.'),
+}).passthrough();
 
 export type Conflict = z.infer<typeof conflictSchema>;
 export type Inefficiency = z.infer<typeof inefficiencySchema>;
@@ -83,19 +84,32 @@ export async function optimizeItinerary(input: OptimizationInput): Promise<Optim
           model,
           prompt,
           temperature: 0.7,
-          maxOutputTokens: 3500,
         });
-      }, 30000);
-    }, 3, 1000);
+      }, 45000); // Increased timeout for optimization
+    }, 3, 2000);
+
+    console.log('✅ AI 응답 받음, 길이:', result.text.length);
 
     const parsed = parseAIResponse<OptimizationResponse>(result.text);
+
+    console.log('✅ JSON 파싱 성공');
+    console.log('📊 응답 구조:', {
+      conflictsCount: parsed.analysis?.conflicts?.length || 0,
+      inefficienciesCount: parsed.analysis?.inefficiencies?.length || 0,
+      suggestionsCount: parsed.analysis?.suggestions?.length || 0,
+      optimizedScheduleCount: parsed.optimizedSchedule?.length || 0,
+      newSuggestionsCount: parsed.newSuggestions?.length || 0,
+    });
+
     const validated = optimizationResponseSchema.parse(parsed);
 
+    console.log('✅ 스키마 검증 성공');
     return validated;
   } catch (error) {
-    console.error('optimizeItinerary error:', error);
+    console.error('❌ optimizeItinerary error:', error);
 
     if (error instanceof z.ZodError) {
+      console.error('📋 Zod 검증 실패 상세:', JSON.stringify(error.issues, null, 2));
       throw new AIServiceError('AI 응답 형식이 올바르지 않습니다');
     }
 
