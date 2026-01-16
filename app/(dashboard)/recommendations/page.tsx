@@ -55,7 +55,7 @@ export default function RecommendationsPage() {
           destination: selectedTrip.destination,
           country: selectedTrip.country,
           category,
-          budget: selectedTrip.budget,
+          budget: parseFloat(selectedTrip.budget),
           count,
         }),
       });

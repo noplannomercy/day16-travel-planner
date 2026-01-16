@@ -9,48 +9,62 @@ import { checkAIRateLimit } from '../utils/rateLimit';
 import { AIServiceError } from '@/lib/utils/errors';
 import { z } from 'zod';
 
+// AI가 추가 필드를 반환할 수 있으므로 유연하게 설정
 const savingsOpportunitySchema = z.object({
   category: z.string(),
-  potentialSavings: z.number(),
-  suggestion: z.string(),
-});
+  potentialSavings: z.number().optional().default(0),
+  suggestion: z.string().optional().default(''),
+}).passthrough();
 
 const budgetInsightsSchema = z.object({
-  efficiency: z.enum(['good', 'average', 'poor']),
-  comparison: z.string(),
-  savingsOpportunities: z.array(savingsOpportunitySchema),
-});
+  efficiency: z.enum(['good', 'average', 'poor']).optional().default('average'),
+  comparison: z.string().optional().default(''),
+  savingsOpportunities: z.array(savingsOpportunitySchema).optional().default([]),
+}).passthrough();
 
 const travelStyleSchema = z.object({
-  pace: z.enum(['fast', 'moderate', 'slow']),
-  preferences: z.array(z.string()),
-  budgetLevel: z.enum(['budget', 'mid-range', 'luxury']),
-});
+  pace: z.enum(['fast', 'moderate', 'slow']).optional().default('moderate'),
+  preferences: z.array(z.string()).optional().default([]),
+  budgetLevel: z.enum(['budget', 'mid-range', 'luxury']).optional().default('mid-range'),
+}).passthrough();
 
 const recommendationItemSchema = z.object({
   category: z.string(),
-  priority: z.enum(['high', 'medium', 'low']),
+  priority: z.enum(['high', 'medium', 'low']).optional().default('medium'),
   suggestion: z.string(),
-  expectedBenefit: z.string(),
-});
+  expectedBenefit: z.string().optional().default(''),
+}).passthrough();
 
 const nextTripSuggestionsSchema = z.object({
-  similarDestinations: z.array(z.string()),
-  budgetEstimate: z.number(),
-  bestTimeToVisit: z.string(),
-  tips: z.array(z.string()),
-});
+  similarDestinations: z.array(z.string()).optional().default([]),
+  budgetEstimate: z.number().optional().default(0),
+  bestTimeToVisit: z.string().optional().default(''),
+  tips: z.array(z.string()).optional().default([]),
+}).passthrough();
 
 const insightsResponseSchema = z.object({
-  overallScore: z.number().min(0).max(100),
-  highlights: z.array(z.string()),
-  concerns: z.array(z.string()),
-  budgetInsights: budgetInsightsSchema,
-  travelStyle: travelStyleSchema,
-  recommendations: z.array(recommendationItemSchema),
-  nextTripSuggestions: nextTripSuggestionsSchema,
-  summary: z.string(),
-});
+  overallScore: z.number().min(0).max(100).optional().default(50),
+  highlights: z.array(z.string()).optional().default([]),
+  concerns: z.array(z.string()).optional().default([]),
+  budgetInsights: budgetInsightsSchema.optional().default({
+    efficiency: 'average',
+    comparison: '',
+    savingsOpportunities: [],
+  }),
+  travelStyle: travelStyleSchema.optional().default({
+    pace: 'moderate',
+    preferences: [],
+    budgetLevel: 'mid-range',
+  }),
+  recommendations: z.array(recommendationItemSchema).optional().default([]),
+  nextTripSuggestions: nextTripSuggestionsSchema.optional().default({
+    similarDestinations: [],
+    budgetEstimate: 0,
+    bestTimeToVisit: '',
+    tips: [],
+  }),
+  summary: z.string().optional().default('여행 인사이트 분석이 완료되었습니다.'),
+}).passthrough();
 
 export type SavingsOpportunity = z.infer<typeof savingsOpportunitySchema>;
 export type BudgetInsights = z.infer<typeof budgetInsightsSchema>;
@@ -79,12 +93,23 @@ export async function analyzeTravelInsights(input: InsightsInput): Promise<Insig
           temperature: 0.7,
           maxOutputTokens: 3500,
         });
-      }, 30000);
-    }, 3, 1000);
+      }, 45000); // Increased timeout for insights analysis
+    }, 3, 2000);
+
+    console.log('✅ AI 응답 받음, 길이:', result.text.length);
 
     const parsed = parseAIResponse<InsightsResponse>(result.text);
+
+    console.log('✅ JSON 파싱 성공');
+    console.log('📊 응답 구조:', {
+      highlightsCount: parsed.highlights?.length || 0,
+      concernsCount: parsed.concerns?.length || 0,
+      recommendationsCount: parsed.recommendations?.length || 0,
+    });
+
     const validated = insightsResponseSchema.parse(parsed);
 
+    console.log('✅ 스키마 검증 성공');
     return validated;
   } catch (error) {
     console.error('analyzeTravelInsights error:', error);

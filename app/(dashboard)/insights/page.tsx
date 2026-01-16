@@ -61,7 +61,7 @@ export default function InsightsPage() {
           endDate: selectedTrip.endDate,
           duration,
           status: selectedTrip.status,
-          budget: selectedTrip.budget,
+          budget: parseFloat(selectedTrip.budget),
           actualSpent: 0, // Would be calculated from expenses
           travelers: selectedTrip.travelers,
           tripType: selectedTrip.tripType,
