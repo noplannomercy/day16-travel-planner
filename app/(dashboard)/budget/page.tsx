@@ -5,6 +5,7 @@ import { useEffect, useState, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { formatCurrency, formatDate } from '@/lib/utils/format';
 import { BudgetChart } from '@/components/budget/BudgetChart';
 import type { Trip, Expense } from '@/lib/db/schema';
+import type { BudgetResponse } from '@/lib/ai/services/optimizeBudget';
 
 interface BudgetSummary {
   totalBudget: number;
@@ -37,6 +39,11 @@ function BudgetContent() {
   const [isCreating, setIsCreating] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+
+  // AI Optimization states
+  const [isAIOptimizing, setIsAIOptimizing] = useState(false);
+  const [isAIResultDialogOpen, setIsAIResultDialogOpen] = useState(false);
+  const [aiOptimizationResult, setAIOptimizationResult] = useState<BudgetResponse | null>(null);
 
   // Form state
   const [formData, setFormData] = useState<{
@@ -221,6 +228,66 @@ function BudgetContent() {
     }
   };
 
+  const handleAIOptimize = async () => {
+    if (!selectedTrip || !selectedTripId) {
+      alert('여행을 먼저 선택해주세요');
+      return;
+    }
+
+    try {
+      setIsAIOptimizing(true);
+
+      // 카테고리별 지출 계산
+      const categorySpending: Record<string, number> = {
+        transport: 0,
+        accommodation: 0,
+        food: 0,
+        activities: 0,
+        shopping: 0,
+        other: 0,
+      };
+
+      expenses.forEach((exp) => {
+        const cat = exp.category === 'activity' ? 'activities' : exp.category;
+        categorySpending[cat] = (categorySpending[cat] || 0) + parseFloat(exp.amount);
+      });
+
+      // AI API 호출
+      const response = await fetch('/api/ai/optimize-budget', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tripId: selectedTripId,
+          destination: selectedTrip.destination,
+          country: selectedTrip.country,
+          totalBudget: parseFloat(selectedTrip.budget),
+          spent: summary.totalSpent,
+          remaining: summary.remaining,
+          duration: Math.ceil(
+            (new Date(selectedTrip.endDate).getTime() -
+              new Date(selectedTrip.startDate).getTime()) /
+              (1000 * 60 * 60 * 24)
+          ),
+          categorySpending,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'AI 예산 최적화에 실패했습니다');
+      }
+
+      const result = await response.json();
+      setAIOptimizationResult(result.data);
+      setIsAIResultDialogOpen(true);
+    } catch (err) {
+      console.error('AI 예산 최적화 오류:', err);
+      alert(err instanceof Error ? err.message : 'AI 예산 최적화 중 오류가 발생했습니다');
+    } finally {
+      setIsAIOptimizing(false);
+    }
+  };
+
   // Filter expenses
   const filteredExpenses = useMemo(() => {
     if (categoryFilter === 'all') {
@@ -335,9 +402,17 @@ function BudgetContent() {
         <div className="flex gap-3">
           <Button
             variant="outline"
-            onClick={() => alert('AI 예산 최적화 기능은 곧 구현됩니다!')}
+            onClick={handleAIOptimize}
+            disabled={isAIOptimizing || !selectedTripId || expenses.length === 0}
           >
-            ✨ AI 예산 최적화
+            {isAIOptimizing ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-600 mr-2"></div>
+                AI 분석 중... (5-10초)
+              </>
+            ) : (
+              '✨ AI 예산 최적화'
+            )}
           </Button>
           <Button
             className="bg-blue-600 hover:bg-blue-700"
@@ -778,6 +853,223 @@ function BudgetContent() {
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Optimization Result Dialog */}
+      <Dialog open={isAIResultDialogOpen} onOpenChange={setIsAIResultDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>✨ AI 예산 최적화 분석 결과</DialogTitle>
+          </DialogHeader>
+
+          {aiOptimizationResult && (
+            <div className="space-y-6">
+              {/* Overall Analysis */}
+              <Card className="border-blue-200 bg-blue-50">
+                <CardHeader>
+                  <CardTitle>전체 분석</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div>
+                      <p className="text-sm text-gray-600">전체 상태</p>
+                      <p className="font-semibold text-lg">
+                        {aiOptimizationResult.analysis.overallStatus === 'on_track'
+                          ? '✅ 정상'
+                          : aiOptimizationResult.analysis.overallStatus === 'over_budget'
+                          ? '⚠️ 초과'
+                          : '💰 여유'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">지출율</p>
+                      <p className="font-semibold text-lg">
+                        {aiOptimizationResult.analysis.spendingRate.toFixed(1)}%
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">예상 총지출</p>
+                      <p className="font-semibold text-lg">
+                        {formatCurrency(aiOptimizationResult.analysis.projectedTotal)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">위험 수준</p>
+                      <p className="font-semibold text-lg">
+                        {aiOptimizationResult.analysis.riskLevel === 'low'
+                          ? '🟢 낮음'
+                          : aiOptimizationResult.analysis.riskLevel === 'medium'
+                          ? '🟡 보통'
+                          : '🔴 높음'}
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Category Analysis */}
+              <div>
+                <h3 className="font-semibold text-lg mb-3">카테고리별 분석</h3>
+                <div className="space-y-3">
+                  {aiOptimizationResult.categoryAnalysis.map((cat, idx) => (
+                    <Card key={idx}>
+                      <CardContent className="pt-6">
+                        <div className="flex justify-between items-start">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-2">
+                              <h4 className="font-semibold">{cat.category}</h4>
+                              <span
+                                className={`text-xs px-2 py-1 rounded ${
+                                  cat.status === 'on_track'
+                                    ? 'bg-green-100 text-green-800'
+                                    : cat.status === 'over_budget'
+                                    ? 'bg-red-100 text-red-800'
+                                    : 'bg-blue-100 text-blue-800'
+                                }`}
+                              >
+                                {cat.status === 'on_track'
+                                  ? '정상'
+                                  : cat.status === 'over_budget'
+                                  ? '초과'
+                                  : '여유'}
+                              </span>
+                            </div>
+                            <p className="text-sm text-gray-600 mb-2">{cat.recommendation}</p>
+                            <div className="flex gap-4 text-sm">
+                              <span>
+                                사용: <strong>{formatCurrency(cat.spent)}</strong>
+                              </span>
+                              <span>
+                                예산: <strong>{formatCurrency(cat.budgeted)}</strong>
+                              </span>
+                              <span>
+                                남음: <strong>{formatCurrency(cat.remaining)}</strong>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+
+              {/* Recommendations */}
+              <div>
+                <h3 className="font-semibold text-lg mb-3">💡 추천사항</h3>
+                <div className="space-y-3">
+                  {aiOptimizationResult.recommendations.map((rec, idx) => (
+                    <Card
+                      key={idx}
+                      className={`border-l-4 ${
+                        rec.priority === 'high'
+                          ? 'border-red-500'
+                          : rec.priority === 'medium'
+                          ? 'border-yellow-500'
+                          : 'border-blue-500'
+                      }`}
+                    >
+                      <CardContent className="pt-6">
+                        <div className="flex justify-between items-start">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-2">
+                              <span className="font-semibold">{rec.category}</span>
+                              <span
+                                className={`text-xs px-2 py-1 rounded ${
+                                  rec.priority === 'high'
+                                    ? 'bg-red-100 text-red-800'
+                                    : rec.priority === 'medium'
+                                    ? 'bg-yellow-100 text-yellow-800'
+                                    : 'bg-green-100 text-green-800'
+                                }`}
+                              >
+                                {rec.priority === 'high' ? '높음' : rec.priority === 'medium' ? '보통' : '낮음'}
+                              </span>
+                              <span
+                                className={`text-xs px-2 py-1 rounded bg-gray-100 text-gray-800`}
+                              >
+                                난이도: {rec.difficulty === 'easy' ? '쉬움' : rec.difficulty === 'medium' ? '보통' : '어려움'}
+                              </span>
+                            </div>
+                            <p className="text-sm text-gray-700 mb-1">{rec.action}</p>
+                            <p className="text-sm text-green-600">
+                              💰 예상 절감: {formatCurrency(rec.expectedSavings)}
+                            </p>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+
+              {/* Optimized Budget */}
+              <Card className="bg-green-50 border-green-200">
+                <CardHeader>
+                  <CardTitle>최적화된 예산 배분</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <div>
+                      <p className="text-sm text-gray-600">교통</p>
+                      <p className="font-semibold">{formatCurrency(aiOptimizationResult.optimizedBudget.transport)}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">숙박</p>
+                      <p className="font-semibold">{formatCurrency(aiOptimizationResult.optimizedBudget.accommodation)}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">식비</p>
+                      <p className="font-semibold">{formatCurrency(aiOptimizationResult.optimizedBudget.food)}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">액티비티</p>
+                      <p className="font-semibold">{formatCurrency(aiOptimizationResult.optimizedBudget.activities)}</p>
+                    </div>
+                    {aiOptimizationResult.optimizedBudget.shopping && (
+                      <div>
+                        <p className="text-sm text-gray-600">쇼핑</p>
+                        <p className="font-semibold">{formatCurrency(aiOptimizationResult.optimizedBudget.shopping)}</p>
+                      </div>
+                    )}
+                    {aiOptimizationResult.optimizedBudget.emergency && (
+                      <div>
+                        <p className="text-sm text-gray-600">비상금</p>
+                        <p className="font-semibold">{formatCurrency(aiOptimizationResult.optimizedBudget.emergency)}</p>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Tips */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>💡 실용 팁</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ul className="space-y-2">
+                    {aiOptimizationResult.tips.map((tip, idx) => (
+                      <li key={idx} className="flex items-start">
+                        <span className="text-blue-600 mr-2 mt-1">•</span>
+                        <span className="text-gray-700">{tip}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+
+              <div className="flex justify-end pt-4">
+                <Button
+                  onClick={() => setIsAIResultDialogOpen(false)}
+                  className="bg-blue-600 hover:bg-blue-700"
+                >
+                  확인
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
