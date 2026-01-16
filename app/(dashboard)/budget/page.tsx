@@ -1,9 +1,10 @@
 // app/(dashboard)/budget/page.tsx
 'use client'
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatCurrency } from '@/lib/utils/format';
 import { BudgetChart } from '@/components/budget/BudgetChart';
 import type { Trip, Expense } from '@/lib/db/schema';
@@ -20,6 +21,7 @@ export default function BudgetPage() {
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   useEffect(() => {
     fetchTrips();
@@ -61,14 +63,22 @@ export default function BudgetPage() {
     }
   };
 
+  // Filter expenses
+  const filteredExpenses = useMemo(() => {
+    if (categoryFilter === 'all') {
+      return expenses;
+    }
+    return expenses.filter((exp) => exp.category === categoryFilter);
+  }, [expenses, categoryFilter]);
+
   const calculateBudgetSummary = (): BudgetSummary => {
     const selectedTrip = trips.find((t) => t.id === selectedTripId);
     const totalBudget = selectedTrip ? parseFloat(selectedTrip.budget) : 0;
-    const totalSpent = expenses.reduce((sum, exp) => sum + parseFloat(exp.amount), 0);
+    const totalSpent = filteredExpenses.reduce((sum, exp) => sum + parseFloat(exp.amount), 0);
     const remaining = totalBudget - totalSpent;
 
     const categoryBreakdown: Record<string, number> = {};
-    expenses.forEach((exp) => {
+    filteredExpenses.forEach((exp) => {
       categoryBreakdown[exp.category] =
         (categoryBreakdown[exp.category] || 0) + parseFloat(exp.amount);
     });
@@ -184,6 +194,41 @@ export default function BudgetPage() {
           </Button>
         ))}
       </div>
+
+      {/* Category Filter */}
+      {expenses.length > 0 && (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  카테고리 필터
+                </label>
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">전체</SelectItem>
+                    <SelectItem value="transport">교통</SelectItem>
+                    <SelectItem value="accommodation">숙박</SelectItem>
+                    <SelectItem value="food">식비</SelectItem>
+                    <SelectItem value="activity">액티비티</SelectItem>
+                    <SelectItem value="shopping">쇼핑</SelectItem>
+                    <SelectItem value="other">기타</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-end">
+                <div className="text-sm text-gray-600">
+                  {filteredExpenses.length}개의 지출 표시 중
+                  {categoryFilter !== 'all' && ` (${getCategoryLabel(categoryFilter)})`}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Budget Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -318,14 +363,16 @@ export default function BudgetPage() {
       )}
 
       {/* Recent Expenses */}
-      {expenses.length > 0 && (
+      {filteredExpenses.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>최근 지출 내역</CardTitle>
+            <CardTitle>
+              {categoryFilter === 'all' ? '최근 지출 내역' : `${getCategoryLabel(categoryFilter)} 지출 내역`}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {expenses
+              {filteredExpenses
                 .sort(
                   (a, b) =>
                     new Date(b.date).getTime() - new Date(a.date).getTime()

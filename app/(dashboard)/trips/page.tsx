@@ -1,10 +1,12 @@
 // app/(dashboard)/trips/page.tsx
 'use client'
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDate, formatCurrency } from '@/lib/utils/format';
 import type { Trip } from '@/lib/db/schema';
 
@@ -12,6 +14,9 @@ export default function TripsPage() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<string>('date');
 
   useEffect(() => {
     fetchTrips();
@@ -57,6 +62,43 @@ export default function TripsPage() {
     }
   };
 
+  // Filter and sort trips
+  const filteredAndSortedTrips = useMemo(() => {
+    let filtered = trips;
+
+    // Search filter
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (trip) =>
+          trip.name.toLowerCase().includes(query) ||
+          trip.destination.toLowerCase().includes(query) ||
+          trip.country.toLowerCase().includes(query)
+      );
+    }
+
+    // Status filter
+    if (statusFilter !== 'all') {
+      filtered = filtered.filter((trip) => trip.status === statusFilter);
+    }
+
+    // Sort
+    const sorted = [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case 'date':
+          return new Date(b.startDate).getTime() - new Date(a.startDate).getTime();
+        case 'name':
+          return a.name.localeCompare(b.name);
+        case 'budget':
+          return parseFloat(b.budget) - parseFloat(a.budget);
+        default:
+          return 0;
+      }
+    });
+
+    return sorted;
+  }, [trips, searchQuery, statusFilter, sortBy]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -88,13 +130,65 @@ export default function TripsPage() {
         <div>
           <h2 className="text-3xl font-bold text-gray-900">여행 목록</h2>
           <p className="mt-1 text-sm text-gray-500">
-            총 {trips.length}개의 여행
+            총 {trips.length}개의 여행 {filteredAndSortedTrips.length !== trips.length && `(${filteredAndSortedTrips.length}개 표시)`}
           </p>
         </div>
         <Button className="bg-blue-600 hover:bg-blue-700">
           + 새 여행 만들기
         </Button>
       </div>
+
+      {/* Search and Filters */}
+      {trips.length > 0 && (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  검색
+                </label>
+                <Input
+                  type="text"
+                  placeholder="여행명, 목적지 검색..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  상태
+                </label>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">전체</SelectItem>
+                    <SelectItem value="planning">계획 중</SelectItem>
+                    <SelectItem value="ongoing">진행 중</SelectItem>
+                    <SelectItem value="completed">완료</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  정렬
+                </label>
+                <Select value={sortBy} onValueChange={setSortBy}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="date">날짜순</SelectItem>
+                    <SelectItem value="name">이름순</SelectItem>
+                    <SelectItem value="budget">예산순</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Empty State */}
       {trips.length === 0 && (
@@ -114,10 +208,34 @@ export default function TripsPage() {
         </Card>
       )}
 
+      {/* No Results */}
+      {trips.length > 0 && filteredAndSortedTrips.length === 0 && (
+        <Card className="py-12">
+          <CardContent className="text-center">
+            <div className="text-6xl mb-4">🔍</div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">
+              검색 결과가 없습니다
+            </h3>
+            <p className="text-gray-500 mb-6">
+              다른 검색어나 필터를 시도해보세요
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSearchQuery('');
+                setStatusFilter('all');
+              }}
+            >
+              필터 초기화
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Trips Grid */}
-      {trips.length > 0 && (
+      {filteredAndSortedTrips.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {trips.map((trip) => (
+          {filteredAndSortedTrips.map((trip) => (
             <Card
               key={trip.id}
               className="hover:shadow-lg transition-shadow cursor-pointer"

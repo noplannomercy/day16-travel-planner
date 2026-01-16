@@ -1,10 +1,11 @@
 // app/(dashboard)/itinerary/page.tsx
 'use client'
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDate, formatTime } from '@/lib/utils/format';
 import type { Itinerary, Trip } from '@/lib/db/schema';
 
@@ -18,6 +19,8 @@ export default function ItineraryPage() {
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [itineraries, setItineraries] = useState<Itinerary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [priorityFilter, setPriorityFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
 
   useEffect(() => {
     fetchTrips();
@@ -103,8 +106,27 @@ export default function ItineraryPage() {
     }
   };
 
+  // Filter itineraries
+  const filteredItineraries = useMemo(() => {
+    let filtered = itineraries;
+
+    // Priority filter
+    if (priorityFilter !== 'all') {
+      filtered = filtered.filter((item) => item.priority === priorityFilter);
+    }
+
+    // Status filter
+    if (statusFilter === 'completed') {
+      filtered = filtered.filter((item) => item.completed);
+    } else if (statusFilter === 'pending') {
+      filtered = filtered.filter((item) => !item.completed);
+    }
+
+    return filtered;
+  }, [itineraries, priorityFilter, statusFilter]);
+
   const selectedTrip = trips.find((t) => t.id === selectedTripId);
-  const groupedItineraries = groupByDate(itineraries);
+  const groupedItineraries = groupByDate(filteredItineraries);
 
   if (loading && trips.length === 0) {
     return (
@@ -171,6 +193,52 @@ export default function ItineraryPage() {
           </Button>
         ))}
       </div>
+
+      {/* Filters */}
+      {itineraries.length > 0 && (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  우선순위
+                </label>
+                <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">전체</SelectItem>
+                    <SelectItem value="high">높음</SelectItem>
+                    <SelectItem value="medium">보통</SelectItem>
+                    <SelectItem value="low">낮음</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  완료 상태
+                </label>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">전체</SelectItem>
+                    <SelectItem value="pending">예정</SelectItem>
+                    <SelectItem value="completed">완료</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-end">
+                <div className="text-sm text-gray-600">
+                  {filteredItineraries.length}개의 일정 표시 중
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Timeline */}
       {loading ? (
