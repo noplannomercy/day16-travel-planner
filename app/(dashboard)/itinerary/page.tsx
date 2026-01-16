@@ -298,6 +298,14 @@ function ItineraryContent() {
       for (const dailyPlan of aiData.dailyPlans) {
         for (const activity of dailyPlan.activities) {
           try {
+            // startTime과 duration을 사용해서 endTime 계산
+            const [hours, minutes] = activity.time.split(':').map(Number);
+            const startMinutes = hours * 60 + minutes;
+            const endMinutes = startMinutes + (activity.duration || 60); // duration이 없으면 기본 60분
+            const endHours = Math.floor(endMinutes / 60) % 24;
+            const endMins = endMinutes % 60;
+            const endTime = `${String(endHours).padStart(2, '0')}:${String(endMins).padStart(2, '0')}`;
+
             const createResponse = await fetch('/api/itineraries', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -305,7 +313,7 @@ function ItineraryContent() {
                 tripId: selectedTripId,
                 date: dailyPlan.date,
                 startTime: activity.time,
-                endTime: activity.time, // 종료 시간은 동일하게 설정
+                endTime: endTime,
                 activity: activity.activity,
                 notes: `${activity.location}${activity.notes ? ' - ' + activity.notes : ''}`,
                 priority: activity.priority,
@@ -316,6 +324,9 @@ function ItineraryContent() {
 
             if (createResponse.ok) {
               savedCount++;
+            } else {
+              const errorData = await createResponse.json();
+              console.error('일정 저장 실패:', errorData);
             }
           } catch (err) {
             console.error('일정 저장 오류:', err);
