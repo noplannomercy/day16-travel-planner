@@ -33,12 +33,14 @@ ${input.preferences && input.preferences.length > 0 ? `선호 사항: ${input.pr
 4. 예산 배분 (교통, 숙박, 식비, 액티비티)을 제안해주세요
 5. 여행 팁 3-5개를 추가해주세요
 
-YOU MUST respond with ONLY valid JSON.
-No markdown code blocks (no \`\`\`json).
-No preamble or explanation.
-Just pure JSON.
+CRITICAL: Your response MUST be ONLY valid JSON. Nothing else.
+- NO markdown code blocks (no \`\`\`json)
+- NO explanatory text before or after the JSON
+- NO comments in the JSON
+- Start your response with { and end with }
+- Ensure all JSON is complete and valid
 
-JSON 형식:
+Response format (pure JSON only):
 {
   "dailyPlans": [
     {

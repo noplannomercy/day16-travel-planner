@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { formatDate, formatTime } from '@/lib/utils/format';
+import { formatDate, formatTime, formatCurrency } from '@/lib/utils/format';
 import type { Itinerary, Trip } from '@/lib/db/schema';
 
 interface GroupedItinerary {
@@ -34,8 +34,10 @@ function ItineraryContent() {
   // Dialog states
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isAIDialogOpen, setIsAIDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [editingItinerary, setEditingItinerary] = useState<Itinerary | null>(null);
 
   // Form state
@@ -252,6 +254,81 @@ function ItineraryContent() {
     }
   };
 
+  const handleGenerateAIItinerary = async () => {
+    if (!selectedTrip || !selectedTripId) {
+      alert('여행을 먼저 선택해주세요');
+      return;
+    }
+
+    try {
+      setIsGeneratingAI(true);
+      setIsAIDialogOpen(false);
+
+      // AI API 호출
+      const response = await fetch('/api/ai/generate-itinerary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          destination: selectedTrip.destination,
+          country: selectedTrip.country,
+          startDate: selectedTrip.startDate,
+          endDate: selectedTrip.endDate,
+          budget: parseFloat(selectedTrip.budget),
+          travelers: selectedTrip.travelers,
+          tripType: selectedTrip.tripType,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'AI 일정 생성에 실패했습니다');
+      }
+
+      const result = await response.json();
+      const aiData = result.data;
+
+      // 생성된 일정을 DB에 저장
+      let savedCount = 0;
+      for (const dailyPlan of aiData.dailyPlans) {
+        for (const activity of dailyPlan.activities) {
+          try {
+            const createResponse = await fetch('/api/itineraries', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tripId: selectedTripId,
+                date: dailyPlan.date,
+                startTime: activity.time,
+                endTime: activity.time, // 종료 시간은 동일하게 설정
+                activity: activity.activity,
+                notes: `${activity.location}${activity.notes ? ' - ' + activity.notes : ''}`,
+                priority: activity.priority,
+                completed: false,
+                order: 0,
+              }),
+            });
+
+            if (createResponse.ok) {
+              savedCount++;
+            }
+          } catch (err) {
+            console.error('일정 저장 오류:', err);
+          }
+        }
+      }
+
+      // 일정 새로고침
+      await fetchItineraries(selectedTripId);
+
+      alert(`AI가 ${savedCount}개의 일정을 생성했습니다!\n\n💡 팁:\n${aiData.tips.slice(0, 3).join('\n')}`);
+    } catch (err) {
+      console.error('AI 일정 생성 오류:', err);
+      alert(err instanceof Error ? err.message : 'AI 일정 생성 중 오류가 발생했습니다');
+    } finally {
+      setIsGeneratingAI(false);
+    }
+  };
+
   const groupByDate = (items: Itinerary[]): GroupedItinerary[] => {
     const groups: Record<string, Itinerary[]> = {};
     items.forEach((item) => {
@@ -366,9 +443,17 @@ function ItineraryContent() {
         <div className="flex gap-3">
           <Button
             variant="outline"
-            onClick={() => alert('AI 일정 생성 기능은 곧 구현됩니다!')}
+            onClick={() => setIsAIDialogOpen(true)}
+            disabled={!selectedTripId || isGeneratingAI}
           >
-            ✨ AI 일정 생성
+            {isGeneratingAI ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 mr-2"></div>
+                AI 생성 중...
+              </>
+            ) : (
+              <>✨ AI 일정 생성</>
+            )}
           </Button>
           <Button
             className="bg-blue-600 hover:bg-blue-700"
@@ -458,9 +543,10 @@ function ItineraryContent() {
             <div className="flex gap-3 justify-center">
               <Button
                 variant="outline"
-                onClick={() => alert('AI 일정 생성 기능은 곧 구현됩니다!')}
+                onClick={() => setIsAIDialogOpen(true)}
+                disabled={isGeneratingAI}
               >
-                ✨ AI 일정 생성
+                {isGeneratingAI ? 'AI 생성 중...' : '✨ AI 일정 생성'}
               </Button>
               <Button
                 className="bg-blue-600 hover:bg-blue-700"
@@ -761,6 +847,63 @@ function ItineraryContent() {
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Generation Confirmation Dialog */}
+      <Dialog open={isAIDialogOpen} onOpenChange={setIsAIDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>✨ AI 일정 자동 생성</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              AI가 선택한 여행 정보를 바탕으로 최적의 일정을 자동으로 생성합니다.
+            </p>
+
+            {selectedTrip && (
+              <div className="bg-gray-50 p-4 rounded-lg space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">목적지:</span>
+                  <span className="font-medium">{selectedTrip.destination}, {selectedTrip.country}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">기간:</span>
+                  <span className="font-medium">{formatDate(new Date(selectedTrip.startDate))} ~ {formatDate(new Date(selectedTrip.endDate))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">예산:</span>
+                  <span className="font-medium">{formatCurrency(parseFloat(selectedTrip.budget))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">인원:</span>
+                  <span className="font-medium">{selectedTrip.travelers}명</span>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-blue-50 border border-blue-200 p-3 rounded-lg">
+              <p className="text-xs text-blue-800">
+                💡 AI 생성은 약 10-20초 소요되며, 생성된 일정은 수정 및 삭제가 가능합니다.
+              </p>
+            </div>
+
+            <div className="flex gap-2 justify-end pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsAIDialogOpen(false)}
+              >
+                취소
+              </Button>
+              <Button
+                className="bg-blue-600 hover:bg-blue-700"
+                onClick={handleGenerateAIItinerary}
+              >
+                ✨ AI 일정 생성
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

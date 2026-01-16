@@ -58,14 +58,14 @@ export async function generateItinerary(input: ItineraryInput): Promise<Itinerar
     // AI 호출 (재시도 + 타임아웃)
     const result = await retryAICall(async () => {
       return await withTimeout(async () => {
-        return await generateText({
+        const response = await generateText({
           model,
           prompt,
           temperature: 0.7,
-          maxOutputTokens: 4000,
         });
-      }, 30000);
-    }, 3, 1000);
+        return response;
+      }, 45000); // Increased timeout to 45 seconds for longer responses
+    }, 3, 2000); // Increased retry delay to 2 seconds
 
     // JSON 파싱
     const parsed = parseAIResponse<ItineraryResponse>(result.text);
