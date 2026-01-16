@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDate, formatTime, formatCurrency } from '@/lib/utils/format';
 import type { Itinerary, Trip } from '@/lib/db/schema';
+import type { OptimizationResponse } from '@/lib/ai/services/optimizeItinerary';
 
 interface GroupedItinerary {
   date: string;
@@ -39,6 +40,11 @@ function ItineraryContent() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [editingItinerary, setEditingItinerary] = useState<Itinerary | null>(null);
+
+  // AI Optimization states
+  const [isOptimizing, setIsOptimizing] = useState(false);
+  const [isOptimizationResultDialogOpen, setIsOptimizationResultDialogOpen] = useState(false);
+  const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(null);
 
   // Form state
   const [formData, setFormData] = useState<{
@@ -329,6 +335,57 @@ function ItineraryContent() {
     }
   };
 
+  const handleOptimizeSchedule = async () => {
+    if (!selectedTrip || !selectedTripId || itineraries.length === 0) {
+      alert('일정을 먼저 추가해주세요');
+      return;
+    }
+
+    try {
+      setIsOptimizing(true);
+
+      // 일정 데이터 준비
+      const itineraryData = itineraries.map((item) => ({
+        id: item.id,
+        date: item.date,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        activity: item.activity,
+        notes: item.notes || '',
+        priority: item.priority,
+        completed: item.completed,
+      }));
+
+      // AI API 호출
+      const response = await fetch('/api/ai/optimize-itinerary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tripId: selectedTripId,
+          destination: selectedTrip.destination,
+          country: selectedTrip.country,
+          startDate: selectedTrip.startDate,
+          endDate: selectedTrip.endDate,
+          itineraries: itineraryData,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'AI 일정 최적화에 실패했습니다');
+      }
+
+      const result = await response.json();
+      setOptimizationResult(result.data);
+      setIsOptimizationResultDialogOpen(true);
+    } catch (err) {
+      console.error('AI 일정 최적화 오류:', err);
+      alert(err instanceof Error ? err.message : 'AI 일정 최적화 중 오류가 발생했습니다');
+    } finally {
+      setIsOptimizing(false);
+    }
+  };
+
   const groupByDate = (items: Itinerary[]): GroupedItinerary[] => {
     const groups: Record<string, Itinerary[]> = {};
     items.forEach((item) => {
@@ -453,6 +510,20 @@ function ItineraryContent() {
               </>
             ) : (
               <>✨ AI 일정 생성</>
+            )}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleOptimizeSchedule}
+            disabled={!selectedTripId || isOptimizing || itineraries.length === 0}
+          >
+            {isOptimizing ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-600 mr-2"></div>
+                AI 분석 중... (5-10초)
+              </>
+            ) : (
+              <>🔧 AI 일정 조정</>
             )}
           </Button>
           <Button
@@ -904,6 +975,209 @@ function ItineraryContent() {
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Optimization Result Dialog */}
+      <Dialog open={isOptimizationResultDialogOpen} onOpenChange={setIsOptimizationResultDialogOpen}>
+        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>🔧 AI 일정 최적화 분석 결과</DialogTitle>
+          </DialogHeader>
+
+          {optimizationResult && (
+            <div className="space-y-6">
+              {/* Summary */}
+              <Card className="bg-blue-50 border-blue-200">
+                <CardContent className="pt-6">
+                  <p className="text-gray-700">{optimizationResult.summary}</p>
+                </CardContent>
+              </Card>
+
+              {/* Conflicts */}
+              {optimizationResult.analysis.conflicts.length > 0 && (
+                <div>
+                  <h3 className="font-semibold text-lg mb-3">⚠️ 일정 충돌</h3>
+                  <div className="space-y-2">
+                    {optimizationResult.analysis.conflicts.map((conflict, idx) => (
+                      <Card
+                        key={idx}
+                        className={`border-l-4 ${
+                          conflict.severity === 'high'
+                            ? 'border-red-500'
+                            : conflict.severity === 'medium'
+                            ? 'border-yellow-500'
+                            : 'border-blue-500'
+                        }`}
+                      >
+                        <CardContent className="pt-6">
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1">
+                              <Badge
+                                className={
+                                  conflict.severity === 'high'
+                                    ? 'bg-red-100 text-red-800'
+                                    : conflict.severity === 'medium'
+                                    ? 'bg-yellow-100 text-yellow-800'
+                                    : 'bg-blue-100 text-blue-800'
+                                }
+                              >
+                                {conflict.severity === 'high' ? '높음' : conflict.severity === 'medium' ? '보통' : '낮음'}
+                              </Badge>
+                              <p className="text-sm text-gray-700 mt-2">{conflict.issue}</p>
+                              <p className="text-xs text-gray-500 mt-1">
+                                관련 일정: {conflict.itineraryIds.length}개
+                              </p>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Inefficiencies */}
+              {optimizationResult.analysis.inefficiencies.length > 0 && (
+                <div>
+                  <h3 className="font-semibold text-lg mb-3">📊 비효율 분석</h3>
+                  <div className="space-y-2">
+                    {optimizationResult.analysis.inefficiencies.map((ineff, idx) => (
+                      <Card key={idx}>
+                        <CardContent className="pt-6">
+                          <div className="flex items-start">
+                            <div className="flex-1">
+                              <p className="font-medium text-sm">{formatDate(new Date(ineff.date))}</p>
+                              <p className="text-sm text-gray-700 mt-1">{ineff.issue}</p>
+                              <p className="text-sm text-gray-600 mt-1">영향: {ineff.impact}</p>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* General Suggestions */}
+              {optimizationResult.analysis.suggestions.length > 0 && (
+                <div>
+                  <h3 className="font-semibold text-lg mb-3">💡 일반 제안</h3>
+                  <div className="space-y-2">
+                    {optimizationResult.analysis.suggestions.map((sugg, idx) => (
+                      <Card key={idx}>
+                        <CardContent className="pt-6">
+                          <div className="flex items-start gap-2">
+                            <Badge
+                              className={
+                                sugg.priority === 'high'
+                                  ? 'bg-red-100 text-red-800'
+                                  : sugg.priority === 'medium'
+                                  ? 'bg-yellow-100 text-yellow-800'
+                                  : 'bg-green-100 text-green-800'
+                              }
+                            >
+                              {sugg.priority === 'high' ? '높음' : sugg.priority === 'medium' ? '보통' : '낮음'}
+                            </Badge>
+                            <div className="flex-1">
+                              <p className="font-medium text-sm">{sugg.type}</p>
+                              <p className="text-sm text-gray-700 mt-1">{sugg.reason}</p>
+                              <p className="text-sm text-green-600 mt-1">
+                                ✓ {sugg.expectedImprovement}
+                              </p>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Optimized Schedule */}
+              {optimizationResult.optimizedSchedule.length > 0 && (
+                <div>
+                  <h3 className="font-semibold text-lg mb-3">🔄 일정 변경 제안</h3>
+                  <div className="space-y-2">
+                    {optimizationResult.optimizedSchedule.map((item, idx) => (
+                      <Card key={idx} className="bg-green-50 border-green-200">
+                        <CardContent className="pt-6">
+                          <div className="space-y-2">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <p className="font-medium text-sm">
+                                  {formatDate(new Date(item.suggestedDate))}
+                                </p>
+                                <p className="text-sm text-gray-600">
+                                  {item.suggestedStartTime} - {item.suggestedEndTime}
+                                </p>
+                              </div>
+                            </div>
+                            <p className="text-sm text-gray-700">{item.reason}</p>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* New Suggestions */}
+              {optimizationResult.newSuggestions.length > 0 && (
+                <div>
+                  <h3 className="font-semibold text-lg mb-3">➕ 새로운 일정 제안</h3>
+                  <div className="space-y-2">
+                    {optimizationResult.newSuggestions.map((item, idx) => (
+                      <Card key={idx} className="bg-purple-50 border-purple-200">
+                        <CardContent className="pt-6">
+                          <div className="space-y-2">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <p className="font-medium">{item.activity}</p>
+                                <p className="text-sm text-gray-600">{item.location}</p>
+                              </div>
+                              <Badge
+                                className={
+                                  item.priority === 'high'
+                                    ? 'bg-red-100 text-red-800'
+                                    : item.priority === 'medium'
+                                    ? 'bg-yellow-100 text-yellow-800'
+                                    : 'bg-green-100 text-green-800'
+                                }
+                              >
+                                {item.priority === 'high' ? '높음' : item.priority === 'medium' ? '보통' : '낮음'}
+                              </Badge>
+                            </div>
+                            <p className="text-sm text-gray-700">{item.reason}</p>
+                            <div className="flex gap-4 text-sm">
+                              <span>
+                                📅 {formatDate(new Date(item.date))}
+                              </span>
+                              <span>
+                                🕐 {item.startTime} - {item.endTime}
+                              </span>
+                              <span>
+                                💰 {formatCurrency(item.estimatedCost)}
+                              </span>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end pt-4">
+                <Button
+                  onClick={() => setIsOptimizationResultDialogOpen(false)}
+                  className="bg-blue-600 hover:bg-blue-700"
+                >
+                  확인
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
