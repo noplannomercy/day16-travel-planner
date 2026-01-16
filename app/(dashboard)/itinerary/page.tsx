@@ -5,6 +5,11 @@ import { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDate, formatTime } from '@/lib/utils/format';
 import type { Itinerary, Trip } from '@/lib/db/schema';
@@ -21,6 +26,30 @@ export default function ItineraryPage() {
   const [loading, setLoading] = useState(true);
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // Dialog states
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [editingItinerary, setEditingItinerary] = useState<Itinerary | null>(null);
+
+  // Form state
+  const [formData, setFormData] = useState<{
+    date: string;
+    startTime: string;
+    endTime: string;
+    activity: string;
+    notes: string;
+    priority: 'high' | 'medium' | 'low';
+  }>({
+    date: '',
+    startTime: '',
+    endTime: '',
+    activity: '',
+    notes: '',
+    priority: 'medium',
+  });
 
   useEffect(() => {
     fetchTrips();
@@ -60,6 +89,152 @@ export default function ItineraryPage() {
       console.error('Failed to fetch itineraries:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCreateItinerary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTripId || !formData.date || !formData.startTime || !formData.endTime || !formData.activity) {
+      alert('모든 필수 항목을 입력해주세요');
+      return;
+    }
+
+    try {
+      setIsCreating(true);
+      const response = await fetch('/api/itineraries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tripId: selectedTripId,
+          date: formData.date,
+          startTime: formData.startTime,
+          endTime: formData.endTime,
+          activity: formData.activity,
+          notes: formData.notes || null,
+          priority: formData.priority,
+          completed: false,
+          order: 0,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to create itinerary');
+      }
+
+      await fetchItineraries(selectedTripId);
+      setFormData({
+        date: '',
+        startTime: '',
+        endTime: '',
+        activity: '',
+        notes: '',
+        priority: 'medium',
+      });
+      setIsCreateDialogOpen(false);
+      alert('일정이 성공적으로 추가되었습니다!');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '일정 추가 중 오류가 발생했습니다');
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const handleOpenEditDialog = (itinerary: Itinerary) => {
+    setEditingItinerary(itinerary);
+    setFormData({
+      date: itinerary.date,
+      startTime: itinerary.startTime,
+      endTime: itinerary.endTime,
+      activity: itinerary.activity,
+      notes: itinerary.notes || '',
+      priority: itinerary.priority,
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdateItinerary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItinerary || !formData.date || !formData.startTime || !formData.endTime || !formData.activity) {
+      alert('모든 필수 항목을 입력해주세요');
+      return;
+    }
+
+    try {
+      setIsUpdating(true);
+      const response = await fetch(`/api/itineraries/${editingItinerary.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: formData.date,
+          startTime: formData.startTime,
+          endTime: formData.endTime,
+          activity: formData.activity,
+          notes: formData.notes || null,
+          priority: formData.priority,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to update itinerary');
+      }
+
+      if (selectedTripId) {
+        await fetchItineraries(selectedTripId);
+      }
+      setIsEditDialogOpen(false);
+      setEditingItinerary(null);
+      alert('일정이 성공적으로 수정되었습니다!');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '일정 수정 중 오류가 발생했습니다');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleDeleteItinerary = async (id: string) => {
+    if (!confirm('정말 이 일정을 삭제하시겠습니까?')) return;
+
+    try {
+      const response = await fetch(`/api/itineraries/${id}`, {
+        method: 'DELETE',
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to delete itinerary');
+      }
+
+      if (selectedTripId) {
+        await fetchItineraries(selectedTripId);
+      }
+      alert('일정이 삭제되었습니다');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '일정 삭제 중 오류가 발생했습니다');
+    }
+  };
+
+  const handleToggleCompleted = async (itinerary: Itinerary) => {
+    try {
+      const response = await fetch(`/api/itineraries/${itinerary.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          completed: !itinerary.completed,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to update itinerary');
+      }
+
+      if (selectedTripId) {
+        await fetchItineraries(selectedTripId);
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '일정 상태 변경 중 오류가 발생했습니다');
     }
   };
 
@@ -183,7 +358,8 @@ export default function ItineraryPage() {
           </Button>
           <Button
             className="bg-blue-600 hover:bg-blue-700"
-            onClick={() => alert('일정 추가 기능은 곧 구현됩니다!')}
+            onClick={() => setIsCreateDialogOpen(true)}
+            disabled={!selectedTripId}
           >
             + 일정 추가
           </Button>
@@ -274,7 +450,7 @@ export default function ItineraryPage() {
               </Button>
               <Button
                 className="bg-blue-600 hover:bg-blue-700"
-                onClick={() => alert('일정 추가 기능은 곧 구현됩니다!')}
+                onClick={() => setIsCreateDialogOpen(true)}
               >
                 직접 추가하기
               </Button>
@@ -333,6 +509,31 @@ export default function ItineraryPage() {
                         {item.notes && (
                           <p className="text-sm text-gray-600 mt-2">{item.notes}</p>
                         )}
+
+                        {/* Action Buttons */}
+                        <div className="flex items-center gap-2 mt-4 pt-4 border-t">
+                          <div className="flex items-center gap-2 mr-auto">
+                            <Checkbox
+                              checked={item.completed}
+                              onCheckedChange={() => handleToggleCompleted(item)}
+                            />
+                            <span className="text-sm text-gray-600">완료</span>
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleOpenEditDialog(item)}
+                          >
+                            수정
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleDeleteItinerary(item.id)}
+                          >
+                            삭제
+                          </Button>
+                        </div>
                       </CardContent>
                     </Card>
                   </div>
@@ -342,6 +543,212 @@ export default function ItineraryPage() {
           ))}
         </div>
       )}
+
+      {/* Create Dialog */}
+      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>일정 추가</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateItinerary} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="create-date">날짜 *</Label>
+                <Input
+                  id="create-date"
+                  type="date"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-priority">우선순위</Label>
+                <Select
+                  value={formData.priority}
+                  onValueChange={(value: 'high' | 'medium' | 'low') =>
+                    setFormData({ ...formData, priority: value })
+                  }
+                >
+                  <SelectTrigger id="create-priority">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">낮음</SelectItem>
+                    <SelectItem value="medium">보통</SelectItem>
+                    <SelectItem value="high">높음</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="create-start-time">시작 시간 *</Label>
+                <Input
+                  id="create-start-time"
+                  type="time"
+                  value={formData.startTime}
+                  onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-end-time">종료 시간 *</Label>
+                <Input
+                  id="create-end-time"
+                  type="time"
+                  value={formData.endTime}
+                  onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-activity">활동 *</Label>
+              <Input
+                id="create-activity"
+                placeholder="예: 에펠탑 관광"
+                value={formData.activity}
+                onChange={(e) => setFormData({ ...formData, activity: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-notes">메모</Label>
+              <Textarea
+                id="create-notes"
+                placeholder="추가 메모사항을 입력하세요..."
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                rows={3}
+              />
+            </div>
+
+            <div className="flex gap-2 justify-end pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCreateDialogOpen(false)}
+              >
+                취소
+              </Button>
+              <Button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700"
+                disabled={isCreating}
+              >
+                {isCreating ? '추가 중...' : '추가'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>일정 수정</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleUpdateItinerary} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-date">날짜 *</Label>
+                <Input
+                  id="edit-date"
+                  type="date"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-priority">우선순위</Label>
+                <Select
+                  value={formData.priority}
+                  onValueChange={(value: 'high' | 'medium' | 'low') =>
+                    setFormData({ ...formData, priority: value })
+                  }
+                >
+                  <SelectTrigger id="edit-priority">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">낮음</SelectItem>
+                    <SelectItem value="medium">보통</SelectItem>
+                    <SelectItem value="high">높음</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-start-time">시작 시간 *</Label>
+                <Input
+                  id="edit-start-time"
+                  type="time"
+                  value={formData.startTime}
+                  onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-end-time">종료 시간 *</Label>
+                <Input
+                  id="edit-end-time"
+                  type="time"
+                  value={formData.endTime}
+                  onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-activity">활동 *</Label>
+              <Input
+                id="edit-activity"
+                placeholder="예: 에펠탑 관광"
+                value={formData.activity}
+                onChange={(e) => setFormData({ ...formData, activity: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-notes">메모</Label>
+              <Textarea
+                id="edit-notes"
+                placeholder="추가 메모사항을 입력하세요..."
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                rows={3}
+              />
+            </div>
+
+            <div className="flex gap-2 justify-end pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditDialogOpen(false)}
+              >
+                취소
+              </Button>
+              <Button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700"
+                disabled={isUpdating}
+              >
+                {isUpdating ? '수정 중...' : '수정 완료'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
