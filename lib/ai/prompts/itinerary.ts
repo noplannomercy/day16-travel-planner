@@ -39,6 +39,8 @@ CRITICAL: Your response MUST be ONLY valid JSON. Nothing else.
 - NO comments in the JSON
 - Start your response with { and end with }
 - Ensure all JSON is complete and valid
+- ALL fields in the example below are REQUIRED (including all budgetBreakdown fields)
+- Use 0 for any budget categories that don't apply
 
 Response format (pure JSON only):
 {
