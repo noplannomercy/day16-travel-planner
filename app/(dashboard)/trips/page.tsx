@@ -27,8 +27,8 @@ export default function TripsPage() {
       setLoading(true);
       const response = await fetch('/api/trips');
       if (!response.ok) throw new Error('Failed to fetch trips');
-      const data = await response.json();
-      setTrips(data);
+      const result = await response.json();
+      setTrips(result.data || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {

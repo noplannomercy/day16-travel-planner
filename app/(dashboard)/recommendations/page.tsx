@@ -27,10 +27,11 @@ export default function RecommendationsPage() {
     try {
       const response = await fetch('/api/trips');
       if (!response.ok) throw new Error('Failed to fetch trips');
-      const data = await response.json();
-      setTrips(data);
-      if (data.length > 0 && !selectedTripId) {
-        setSelectedTripId(data[0].id);
+      const result = await response.json();
+      const trips = result.data || [];
+      setTrips(trips);
+      if (trips.length > 0 && !selectedTripId) {
+        setSelectedTripId(trips[0].id);
       }
     } catch (err) {
       console.error('Failed to fetch trips:', err);

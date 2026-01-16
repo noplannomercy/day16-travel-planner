@@ -36,10 +36,11 @@ export default function ItineraryPage() {
     try {
       const response = await fetch('/api/trips');
       if (!response.ok) throw new Error('Failed to fetch trips');
-      const data = await response.json();
-      setTrips(data);
-      if (data.length > 0 && !selectedTripId) {
-        setSelectedTripId(data[0].id);
+      const result = await response.json();
+      const trips = result.data || [];
+      setTrips(trips);
+      if (trips.length > 0 && !selectedTripId) {
+        setSelectedTripId(trips[0].id);
       }
     } catch (err) {
       console.error('Failed to fetch trips:', err);
@@ -53,8 +54,8 @@ export default function ItineraryPage() {
       setLoading(true);
       const response = await fetch(`/api/itineraries?tripId=${tripId}`);
       if (!response.ok) throw new Error('Failed to fetch itineraries');
-      const data = await response.json();
-      setItineraries(data);
+      const result = await response.json();
+      setItineraries(result.data || []);
     } catch (err) {
       console.error('Failed to fetch itineraries:', err);
     } finally {
