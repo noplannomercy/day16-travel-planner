@@ -103,14 +103,20 @@ export const createExpenseSchema = z.object({
   category: z.enum(['transport', 'accommodation', 'food', 'activity', 'shopping', 'other'], {
     message: '올바른 카테고리를 선택하세요',
   }),
-  amount: z.number().min(0, '금액은 0 이상이어야 합니다'),
-  currency: z.string().length(3, '통화 코드는 3자리여야 합니다 (예: KRW, USD)').default('KRW'),
+  amount: z.string().min(1, '금액은 필수입니다'),
+  currency: z.string().length(3, '통화 코드는 3자리여야 합니다 (예: KRW, USD)').default('KRW').optional(),
   description: z.string().min(1, '설명은 필수입니다').max(500, '설명은 500자 이하여야 합니다'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '날짜 형식이 올바르지 않습니다 (YYYY-MM-DD)'),
+  notes: z.string().nullish(),
 });
 
-export const updateExpenseSchema = createExpenseSchema.partial().extend({
-  tripId: z.string().uuid().optional(),
+export const updateExpenseSchema = z.object({
+  category: z.enum(['transport', 'accommodation', 'food', 'activity', 'shopping', 'other']).optional(),
+  amount: z.string().min(1).optional(),
+  currency: z.string().length(3).optional(),
+  description: z.string().min(1).max(500).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  notes: z.string().nullish(),
 });
 
 export type CreateExpenseInput = z.infer<typeof createExpenseSchema>;

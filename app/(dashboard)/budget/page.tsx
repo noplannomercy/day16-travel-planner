@@ -5,8 +5,12 @@ import { useEffect, useState, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { formatCurrency } from '@/lib/utils/format';
+import { formatCurrency, formatDate } from '@/lib/utils/format';
 import { BudgetChart } from '@/components/budget/BudgetChart';
 import type { Trip, Expense } from '@/lib/db/schema';
 
@@ -26,6 +30,28 @@ function BudgetContent() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+
+  // Dialog states
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+
+  // Form state
+  const [formData, setFormData] = useState<{
+    date: string;
+    category: 'transport' | 'accommodation' | 'food' | 'activity' | 'shopping' | 'other';
+    amount: string;
+    description: string;
+    notes: string;
+  }>({
+    date: '',
+    category: 'food',
+    amount: '',
+    description: '',
+    notes: '',
+  });
 
   useEffect(() => {
     fetchTrips();
@@ -75,6 +101,123 @@ function BudgetContent() {
       console.error('Failed to fetch expenses:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCreateExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTripId || !formData.date || !formData.amount || !formData.description) {
+      alert('모든 필수 항목을 입력해주세요');
+      return;
+    }
+
+    try {
+      setIsCreating(true);
+      const response = await fetch('/api/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tripId: selectedTripId,
+          date: formData.date,
+          category: formData.category,
+          amount: formData.amount,
+          description: formData.description,
+          notes: formData.notes || null,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to create expense');
+      }
+
+      await fetchExpenses(selectedTripId);
+      setFormData({
+        date: '',
+        category: 'food',
+        amount: '',
+        description: '',
+        notes: '',
+      });
+      setIsCreateDialogOpen(false);
+      alert('지출이 성공적으로 추가되었습니다!');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '지출 추가 중 오류가 발생했습니다');
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const handleOpenEditDialog = (expense: Expense) => {
+    setEditingExpense(expense);
+    setFormData({
+      date: expense.date,
+      category: expense.category,
+      amount: expense.amount,
+      description: expense.description,
+      notes: expense.notes || '',
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdateExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingExpense || !formData.date || !formData.amount || !formData.description) {
+      alert('모든 필수 항목을 입력해주세요');
+      return;
+    }
+
+    try {
+      setIsUpdating(true);
+      const response = await fetch(`/api/expenses/${editingExpense.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: formData.date,
+          category: formData.category,
+          amount: formData.amount,
+          description: formData.description,
+          notes: formData.notes || null,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to update expense');
+      }
+
+      if (selectedTripId) {
+        await fetchExpenses(selectedTripId);
+      }
+      setIsEditDialogOpen(false);
+      setEditingExpense(null);
+      alert('지출이 성공적으로 수정되었습니다!');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '지출 수정 중 오류가 발생했습니다');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleDeleteExpense = async (id: string) => {
+    if (!confirm('정말 이 지출을 삭제하시겠습니까?')) return;
+
+    try {
+      const response = await fetch(`/api/expenses/${id}`, {
+        method: 'DELETE',
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to delete expense');
+      }
+
+      if (selectedTripId) {
+        await fetchExpenses(selectedTripId);
+      }
+      alert('지출이 삭제되었습니다');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '지출 삭제 중 오류가 발생했습니다');
     }
   };
 
@@ -198,7 +341,8 @@ function BudgetContent() {
           </Button>
           <Button
             className="bg-blue-600 hover:bg-blue-700"
-            onClick={() => alert('지출 추가 기능은 곧 구현됩니다!')}
+            onClick={() => setIsCreateDialogOpen(true)}
+            disabled={!selectedTripId}
           >
             + 지출 추가
           </Button>
@@ -381,7 +525,7 @@ function BudgetContent() {
             </p>
             <Button
               className="bg-blue-600 hover:bg-blue-700"
-              onClick={() => alert('지출 추가 기능은 곧 구현됩니다!')}
+              onClick={() => setIsCreateDialogOpen(true)}
             >
               첫 지출 추가하기
             </Button>
@@ -408,24 +552,234 @@ function BudgetContent() {
                 .map((expense) => (
                   <div
                     key={expense.id}
-                    className="flex justify-between items-center py-2 border-b last:border-0"
+                    className="py-3 border-b last:border-0"
                   >
-                    <div>
-                      <p className="font-medium">{expense.description}</p>
-                      <p className="text-sm text-gray-500">
-                        {getCategoryLabel(expense.category)} ·{' '}
-                        {new Date(expense.date).toLocaleDateString('ko-KR')}
-                      </p>
+                    <div className="flex justify-between items-start mb-2">
+                      <div className="flex-1">
+                        <p className="font-medium">{expense.description}</p>
+                        <p className="text-sm text-gray-500">
+                          {getCategoryLabel(expense.category)} · {formatDate(new Date(expense.date))}
+                        </p>
+                        {expense.notes && (
+                          <p className="text-sm text-gray-600 mt-1">{expense.notes}</p>
+                        )}
+                      </div>
+                      <span className="font-semibold text-lg">
+                        {formatCurrency(parseFloat(expense.amount))}
+                      </span>
                     </div>
-                    <span className="font-semibold">
-                      {formatCurrency(parseFloat(expense.amount))}
-                    </span>
+                    <div className="flex gap-2 justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleOpenEditDialog(expense)}
+                      >
+                        수정
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => handleDeleteExpense(expense.id)}
+                      >
+                        삭제
+                      </Button>
+                    </div>
                   </div>
                 ))}
             </div>
           </CardContent>
         </Card>
       )}
+
+      {/* Create Dialog */}
+      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>지출 추가</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateExpense} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="create-date">날짜 *</Label>
+                <Input
+                  id="create-date"
+                  type="date"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-category">카테고리 *</Label>
+                <Select
+                  value={formData.category}
+                  onValueChange={(value: 'transport' | 'accommodation' | 'food' | 'activity' | 'shopping' | 'other') =>
+                    setFormData({ ...formData, category: value })
+                  }
+                >
+                  <SelectTrigger id="create-category">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="transport">교통</SelectItem>
+                    <SelectItem value="accommodation">숙박</SelectItem>
+                    <SelectItem value="food">식비</SelectItem>
+                    <SelectItem value="activity">액티비티</SelectItem>
+                    <SelectItem value="shopping">쇼핑</SelectItem>
+                    <SelectItem value="other">기타</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-amount">금액 *</Label>
+              <Input
+                id="create-amount"
+                type="number"
+                placeholder="예: 50000"
+                value={formData.amount}
+                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-description">내역 *</Label>
+              <Input
+                id="create-description"
+                placeholder="예: 점심 식사"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-notes">메모</Label>
+              <Textarea
+                id="create-notes"
+                placeholder="추가 메모사항을 입력하세요..."
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                rows={3}
+              />
+            </div>
+
+            <div className="flex gap-2 justify-end pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCreateDialogOpen(false)}
+              >
+                취소
+              </Button>
+              <Button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700"
+                disabled={isCreating}
+              >
+                {isCreating ? '추가 중...' : '추가'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>지출 수정</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleUpdateExpense} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-date">날짜 *</Label>
+                <Input
+                  id="edit-date"
+                  type="date"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-category">카테고리 *</Label>
+                <Select
+                  value={formData.category}
+                  onValueChange={(value: 'transport' | 'accommodation' | 'food' | 'activity' | 'shopping' | 'other') =>
+                    setFormData({ ...formData, category: value })
+                  }
+                >
+                  <SelectTrigger id="edit-category">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="transport">교통</SelectItem>
+                    <SelectItem value="accommodation">숙박</SelectItem>
+                    <SelectItem value="food">식비</SelectItem>
+                    <SelectItem value="activity">액티비티</SelectItem>
+                    <SelectItem value="shopping">쇼핑</SelectItem>
+                    <SelectItem value="other">기타</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-amount">금액 *</Label>
+              <Input
+                id="edit-amount"
+                type="number"
+                placeholder="예: 50000"
+                value={formData.amount}
+                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-description">내역 *</Label>
+              <Input
+                id="edit-description"
+                placeholder="예: 점심 식사"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-notes">메모</Label>
+              <Textarea
+                id="edit-notes"
+                placeholder="추가 메모사항을 입력하세요..."
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                rows={3}
+              />
+            </div>
+
+            <div className="flex gap-2 justify-end pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditDialogOpen(false)}
+              >
+                취소
+              </Button>
+              <Button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700"
+                disabled={isUpdating}
+              >
+                {isUpdating ? '수정 중...' : '수정 완료'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -164,6 +164,7 @@ export const expenses = pgTable(
     currency: varchar('currency', { length: 3 }).notNull().default('KRW'),
     description: varchar('description', { length: 500 }).notNull(),
     date: date('date').notNull(),
+    notes: text('notes'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => ({
