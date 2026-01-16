@@ -2,6 +2,7 @@
 'use client'
 
 import { useEffect, useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +14,7 @@ import { formatDate, formatCurrency } from '@/lib/utils/format';
 import type { Trip } from '@/lib/db/schema';
 
 export default function TripsPage() {
+  const router = useRouter();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -476,7 +478,7 @@ export default function TripsPage() {
                   <Button
                     variant="outline"
                     className="w-full"
-                    onClick={() => alert(`${trip.name} 상세 페이지는 곧 구현됩니다!`)}
+                    onClick={() => router.push(`/trips/${trip.id}`)}
                   >
                     자세히 보기
                   </Button>
