@@ -151,7 +151,10 @@ export default function ItineraryPage() {
           <p className="text-gray-500 mb-6">
             일정을 관리하려면 먼저 여행을 만들어야 합니다
           </p>
-          <Button className="bg-blue-600 hover:bg-blue-700">
+          <Button
+            className="bg-blue-600 hover:bg-blue-700"
+            onClick={() => alert('여행 만들기는 여행 목록 탭에서 가능합니다!')}
+          >
             여행 만들기
           </Button>
         </CardContent>
@@ -172,10 +175,16 @@ export default function ItineraryPage() {
           )}
         </div>
         <div className="flex gap-3">
-          <Button variant="outline">
+          <Button
+            variant="outline"
+            onClick={() => alert('AI 일정 생성 기능은 곧 구현됩니다!')}
+          >
             ✨ AI 일정 생성
           </Button>
-          <Button className="bg-blue-600 hover:bg-blue-700">
+          <Button
+            className="bg-blue-600 hover:bg-blue-700"
+            onClick={() => alert('일정 추가 기능은 곧 구현됩니다!')}
+          >
             + 일정 추가
           </Button>
         </div>
@@ -257,10 +266,16 @@ export default function ItineraryPage() {
               일정을 추가하거나 AI에게 일정을 생성하도록 요청하세요!
             </p>
             <div className="flex gap-3 justify-center">
-              <Button variant="outline">
+              <Button
+                variant="outline"
+                onClick={() => alert('AI 일정 생성 기능은 곧 구현됩니다!')}
+              >
                 ✨ AI 일정 생성
               </Button>
-              <Button className="bg-blue-600 hover:bg-blue-700">
+              <Button
+                className="bg-blue-600 hover:bg-blue-700"
+                onClick={() => alert('일정 추가 기능은 곧 구현됩니다!')}
+              >
                 직접 추가하기
               </Button>
             </div>

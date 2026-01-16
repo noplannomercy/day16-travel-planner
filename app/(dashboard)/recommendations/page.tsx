@@ -109,7 +109,10 @@ export default function RecommendationsPage() {
           <p className="text-gray-500 mb-6">
             AI 추천을 받으려면 먼저 여행을 만들어야 합니다
           </p>
-          <Button className="bg-blue-600 hover:bg-blue-700">
+          <Button
+            className="bg-blue-600 hover:bg-blue-700"
+            onClick={() => alert('여행 만들기는 여행 목록 탭에서 가능합니다!')}
+          >
             여행 만들기
           </Button>
         </CardContent>
@@ -304,7 +307,11 @@ export default function RecommendationsPage() {
                     </div>
                   )}
 
-                  <Button variant="outline" className="w-full mt-2">
+                  <Button
+                    variant="outline"
+                    className="w-full mt-2"
+                    onClick={() => alert('일정에 추가 기능은 곧 구현됩니다!')}
+                  >
                     일정에 추가
                   </Button>
                 </CardContent>

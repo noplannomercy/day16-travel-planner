@@ -152,7 +152,10 @@ export default function BudgetPage() {
           <p className="text-gray-500 mb-6">
             예산을 관리하려면 먼저 여행을 만들어야 합니다
           </p>
-          <Button className="bg-blue-600 hover:bg-blue-700">
+          <Button
+            className="bg-blue-600 hover:bg-blue-700"
+            onClick={() => alert('여행 만들기는 여행 목록 탭에서 가능합니다!')}
+          >
             여행 만들기
           </Button>
         </CardContent>
@@ -173,10 +176,16 @@ export default function BudgetPage() {
           )}
         </div>
         <div className="flex gap-3">
-          <Button variant="outline">
+          <Button
+            variant="outline"
+            onClick={() => alert('AI 예산 최적화 기능은 곧 구현됩니다!')}
+          >
             ✨ AI 예산 최적화
           </Button>
-          <Button className="bg-blue-600 hover:bg-blue-700">
+          <Button
+            className="bg-blue-600 hover:bg-blue-700"
+            onClick={() => alert('지출 추가 기능은 곧 구현됩니다!')}
+          >
             + 지출 추가
           </Button>
         </div>
@@ -356,7 +365,10 @@ export default function BudgetPage() {
             <p className="text-gray-500 mb-6">
               지출을 기록하여 예산을 관리하세요
             </p>
-            <Button className="bg-blue-600 hover:bg-blue-700">
+            <Button
+              className="bg-blue-600 hover:bg-blue-700"
+              onClick={() => alert('지출 추가 기능은 곧 구현됩니다!')}
+            >
               첫 지출 추가하기
             </Button>
           </CardContent>

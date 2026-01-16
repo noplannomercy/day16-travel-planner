@@ -133,7 +133,10 @@ export default function TripsPage() {
             총 {trips.length}개의 여행 {filteredAndSortedTrips.length !== trips.length && `(${filteredAndSortedTrips.length}개 표시)`}
           </p>
         </div>
-        <Button className="bg-blue-600 hover:bg-blue-700">
+        <Button
+          className="bg-blue-600 hover:bg-blue-700"
+          onClick={() => alert('새 여행 만들기 기능은 곧 구현됩니다!')}
+        >
           + 새 여행 만들기
         </Button>
       </div>
@@ -201,7 +204,10 @@ export default function TripsPage() {
             <p className="text-gray-500 mb-6">
               첫 번째 여행을 계획하고 AI의 도움을 받아보세요!
             </p>
-            <Button className="bg-blue-600 hover:bg-blue-700">
+            <Button
+              className="bg-blue-600 hover:bg-blue-700"
+              onClick={() => alert('새 여행 만들기 기능은 곧 구현됩니다!')}
+            >
               첫 여행 만들기
             </Button>
           </CardContent>
@@ -269,7 +275,11 @@ export default function TripsPage() {
                   </div>
                 </div>
                 <div className="mt-4 pt-4 border-t border-gray-200">
-                  <Button variant="outline" className="w-full">
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => alert(`${trip.name} 상세 페이지는 곧 구현됩니다!`)}
+                  >
                     자세히 보기
                   </Button>
                 </div>

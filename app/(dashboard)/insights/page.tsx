@@ -111,7 +111,10 @@ export default function InsightsPage() {
           <p className="text-gray-500 mb-6">
             인사이트를 분석하려면 먼저 여행을 만들어야 합니다
           </p>
-          <Button className="bg-blue-600 hover:bg-blue-700">
+          <Button
+            className="bg-blue-600 hover:bg-blue-700"
+            onClick={() => alert('여행 만들기는 여행 목록 탭에서 가능합니다!')}
+          >
             여행 만들기
           </Button>
         </CardContent>
