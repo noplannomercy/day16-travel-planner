@@ -364,7 +364,7 @@ export default function TripDetailPage({ params }: TripDetailPageProps) {
             <CardTitle>일정 ({itineraries.length})</CardTitle>
             <Button
               size="sm"
-              onClick={() => router.push('/itinerary')}
+              onClick={() => router.push(`/itinerary?tripId=${trip.id}`)}
             >
               전체 일정 보기
             </Button>
@@ -377,7 +377,7 @@ export default function TripDetailPage({ params }: TripDetailPageProps) {
               <Button
                 variant="outline"
                 className="mt-4"
-                onClick={() => router.push('/itinerary')}
+                onClick={() => router.push(`/itinerary?tripId=${trip.id}`)}
               >
                 일정 추가하기
               </Button>
@@ -422,7 +422,7 @@ export default function TripDetailPage({ params }: TripDetailPageProps) {
             <CardTitle>최근 지출 ({expenses.length})</CardTitle>
             <Button
               size="sm"
-              onClick={() => router.push('/budget')}
+              onClick={() => router.push(`/budget?tripId=${trip.id}`)}
             >
               전체 지출 보기
             </Button>
@@ -435,7 +435,7 @@ export default function TripDetailPage({ params }: TripDetailPageProps) {
               <Button
                 variant="outline"
                 className="mt-4"
-                onClick={() => router.push('/budget')}
+                onClick={() => router.push(`/budget?tripId=${trip.id}`)}
               >
                 지출 추가하기
               </Button>

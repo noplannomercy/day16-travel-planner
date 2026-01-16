@@ -1,7 +1,8 @@
 // app/(dashboard)/itinerary/page.tsx
 'use client'
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -19,7 +20,10 @@ interface GroupedItinerary {
   items: Itinerary[];
 }
 
-export default function ItineraryPage() {
+function ItineraryContent() {
+  const searchParams = useSearchParams();
+  const tripIdFromUrl = searchParams.get('tripId');
+
   const [trips, setTrips] = useState<Trip[]>([]);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [itineraries, setItineraries] = useState<Itinerary[]>([]);
@@ -60,6 +64,16 @@ export default function ItineraryPage() {
       fetchItineraries(selectedTripId);
     }
   }, [selectedTripId]);
+
+  // URL에서 tripId가 있으면 해당 여행 선택
+  useEffect(() => {
+    if (tripIdFromUrl && trips.length > 0) {
+      const tripExists = trips.find((t) => t.id === tripIdFromUrl);
+      if (tripExists) {
+        setSelectedTripId(tripIdFromUrl);
+      }
+    }
+  }, [tripIdFromUrl, trips]);
 
   const fetchTrips = async () => {
     try {
@@ -750,5 +764,20 @@ export default function ItineraryPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export default function ItineraryPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">일정을 불러오는 중...</p>
+        </div>
+      </div>
+    }>
+      <ItineraryContent />
+    </Suspense>
   );
 }
