@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDate, formatCurrency } from '@/lib/utils/format';
 import type { Trip } from '@/lib/db/schema';
@@ -17,6 +19,21 @@ export default function TripsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('date');
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+
+  // Form state
+  const [formData, setFormData] = useState({
+    name: '',
+    destination: '',
+    country: '',
+    startDate: '',
+    endDate: '',
+    budget: '',
+    travelers: '1',
+    tripType: 'vacation' as const,
+    status: 'planning' as const,
+  });
 
   useEffect(() => {
     fetchTrips();
@@ -33,6 +50,61 @@ export default function TripsPage() {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCreateTrip = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!formData.name || !formData.destination || !formData.country ||
+        !formData.startDate || !formData.endDate || !formData.budget) {
+      alert('모든 필수 항목을 입력해주세요');
+      return;
+    }
+
+    try {
+      setIsCreating(true);
+      const response = await fetch('/api/trips', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: 'default-user', // 임시 userId (나중에 인증 구현 시 실제 userId 사용)
+          name: formData.name,
+          destination: formData.destination,
+          country: formData.country,
+          startDate: formData.startDate,
+          endDate: formData.endDate,
+          budget: parseFloat(formData.budget),
+          travelers: parseInt(formData.travelers),
+          tripType: formData.tripType,
+          status: formData.status,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to create trip');
+      }
+
+      // 성공: 목록 새로고침 및 폼 초기화
+      await fetchTrips();
+      setFormData({
+        name: '',
+        destination: '',
+        country: '',
+        startDate: '',
+        endDate: '',
+        budget: '',
+        travelers: '1',
+        tripType: 'vacation',
+        status: 'planning',
+      });
+      setIsCreateDialogOpen(false);
+      alert('여행이 성공적으로 생성되었습니다!');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '여행 생성 중 오류가 발생했습니다');
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -133,12 +205,138 @@ export default function TripsPage() {
             총 {trips.length}개의 여행 {filteredAndSortedTrips.length !== trips.length && `(${filteredAndSortedTrips.length}개 표시)`}
           </p>
         </div>
-        <Button
-          className="bg-blue-600 hover:bg-blue-700"
-          onClick={() => alert('새 여행 만들기 기능은 곧 구현됩니다!')}
-        >
-          + 새 여행 만들기
-        </Button>
+        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+          <DialogTrigger asChild>
+            <Button className="bg-blue-600 hover:bg-blue-700">
+              + 새 여행 만들기
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>새 여행 만들기</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleCreateTrip} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="name">여행명 *</Label>
+                  <Input
+                    id="name"
+                    placeholder="예: 도쿄 여행"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="destination">목적지 *</Label>
+                  <Input
+                    id="destination"
+                    placeholder="예: 도쿄"
+                    value={formData.destination}
+                    onChange={(e) => setFormData({ ...formData, destination: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="country">국가 *</Label>
+                  <Input
+                    id="country"
+                    placeholder="예: 일본"
+                    value={formData.country}
+                    onChange={(e) => setFormData({ ...formData, country: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="travelers">여행자 수 *</Label>
+                  <Input
+                    id="travelers"
+                    type="number"
+                    min="1"
+                    value={formData.travelers}
+                    onChange={(e) => setFormData({ ...formData, travelers: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="startDate">시작일 *</Label>
+                  <Input
+                    id="startDate"
+                    type="date"
+                    value={formData.startDate}
+                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="endDate">종료일 *</Label>
+                  <Input
+                    id="endDate"
+                    type="date"
+                    value={formData.endDate}
+                    onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="budget">예산 (₩) *</Label>
+                  <Input
+                    id="budget"
+                    type="number"
+                    min="0"
+                    placeholder="예: 2000000"
+                    value={formData.budget}
+                    onChange={(e) => setFormData({ ...formData, budget: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="status">상태</Label>
+                  <Select
+                    value={formData.status}
+                    onValueChange={(value) => setFormData({ ...formData, status: value as any })}
+                  >
+                    <SelectTrigger id="status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="planning">계획 중</SelectItem>
+                      <SelectItem value="ongoing">진행 중</SelectItem>
+                      <SelectItem value="completed">완료</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsCreateDialogOpen(false)}
+                  disabled={isCreating}
+                >
+                  취소
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-blue-600 hover:bg-blue-700"
+                  disabled={isCreating}
+                >
+                  {isCreating ? '생성 중...' : '여행 만들기'}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       {/* Search and Filters */}
@@ -206,7 +404,7 @@ export default function TripsPage() {
             </p>
             <Button
               className="bg-blue-600 hover:bg-blue-700"
-              onClick={() => alert('새 여행 만들기 기능은 곧 구현됩니다!')}
+              onClick={() => setIsCreateDialogOpen(true)}
             >
               첫 여행 만들기
             </Button>
