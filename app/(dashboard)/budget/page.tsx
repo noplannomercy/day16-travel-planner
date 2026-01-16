@@ -237,20 +237,20 @@ function BudgetContent() {
     try {
       setIsAIOptimizing(true);
 
-      // 카테고리별 지출 계산
-      const categorySpending: Record<string, number> = {
-        transport: 0,
-        accommodation: 0,
-        food: 0,
-        activities: 0,
-        shopping: 0,
-        other: 0,
-      };
+      // 여행 기간 계산
+      const duration = Math.ceil(
+        (new Date(selectedTrip.endDate).getTime() -
+          new Date(selectedTrip.startDate).getTime()) /
+          (1000 * 60 * 60 * 24)
+      ) + 1;
 
-      expenses.forEach((exp) => {
-        const cat = exp.category === 'activity' ? 'activities' : exp.category;
-        categorySpending[cat] = (categorySpending[cat] || 0) + parseFloat(exp.amount);
-      });
+      // 지출 데이터를 API 형식에 맞게 변환
+      const expensesData = expenses.map((exp) => ({
+        category: exp.category === 'activity' ? 'activities' : exp.category,
+        amount: parseFloat(exp.amount),
+        description: exp.description,
+        date: exp.date,
+      }));
 
       // AI API 호출
       const response = await fetch('/api/ai/optimize-budget', {
@@ -260,15 +260,11 @@ function BudgetContent() {
           tripId: selectedTripId,
           destination: selectedTrip.destination,
           country: selectedTrip.country,
+          duration: duration,
           totalBudget: parseFloat(selectedTrip.budget),
-          spent: summary.totalSpent,
-          remaining: summary.remaining,
-          duration: Math.ceil(
-            (new Date(selectedTrip.endDate).getTime() -
-              new Date(selectedTrip.startDate).getTime()) /
-              (1000 * 60 * 60 * 24)
-          ),
-          categorySpending,
+          actualSpent: summary.totalSpent,
+          travelers: selectedTrip.travelers,
+          expenses: expensesData,
         }),
       });
 
